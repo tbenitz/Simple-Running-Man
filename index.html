@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Endless Runner - Parallel Hills</title>
+    <style>
+        body { margin: 0; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script>
+        // --- BASIC SETUP ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 3000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        // --- SCENERY: Blue Sky and Sun ---
+        scene.background = new THREE.Color(0x87CEEB);
+        const sun = new THREE.Mesh(
+            new THREE.SphereGeometry(20, 32, 32),
+            new THREE.MeshBasicMaterial({ color: 0xFFFF00 })
+        );
+        sun.position.set(0, 200, 1000);
+        scene.add(sun);
+
+        // --- LIGHTING ---
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        directionalLight.position.copy(sun.position);
+        scene.add(directionalLight);
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        // --- CONTROLS ---
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+
+        // --- RUNNING MAN MODEL ---
+        // (Model code is unchanged)
+        const runningMan = new THREE.Group();
+        scene.add(runningMan);
+        const bodyMaterial = new THREE.MeshPhongMaterial({ color: 0x0077ff });
+        const limbMaterial = new THREE.MeshPhongMaterial({ color: 0xff4444 });
+        const headMaterial = new THREE.MeshPhongMaterial({ color: 0xffdd44 });
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.4, 2, 32), bodyMaterial);
+        body.position.y = 1;
+        runningMan.add(body);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 32, 32), headMaterial);
+        head.position.y = 2.25;
+        body.add(head);
+        const leftShoulder = new THREE.Group();
+        leftShoulder.position.set(-0.6, 1.8, 0);
+        runningMan.add(leftShoulder);
+        const rightShoulder = new THREE.Group();
+        rightShoulder.position.set(0.6, 1.8, 0);
+        runningMan.add(rightShoulder);
+        const leftUpperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1, 32), limbMaterial);
+        leftUpperArm.position.y = -0.5;
+        leftShoulder.add(leftUpperArm);
+        const rightUpperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1, 32), limbMaterial);
+        rightUpperArm.position.y = -0.5;
+        rightShoulder.add(rightUpperArm);
+        const leftElbow = new THREE.Group();
+        leftElbow.position.y = -0.5;
+        leftUpperArm.add(leftElbow);
+        const rightElbow = new THREE.Group();
+        rightElbow.position.y = -0.5;
+        rightUpperArm.add(rightElbow);
+        const leftForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.9, 32), limbMaterial);
+        leftForearm.position.y = -0.45;
+        leftElbow.add(leftForearm);
+        const rightForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.9, 32), limbMaterial);
+        rightForearm.position.y = -0.45;
+        rightElbow.add(rightForearm);
+        const leftHip = new THREE.Group();
+        leftHip.position.set(-0.25, 0, 0);
+        runningMan.add(leftHip);
+        const rightHip = new THREE.Group();
+        rightHip.position.set(0.25, 0, 0);
+        runningMan.add(rightHip);
+        const leftThigh = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 1.2, 32), limbMaterial);
+        leftThigh.position.y = -0.6;
+        leftHip.add(leftThigh);
+        const rightThigh = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 1.2, 32), limbMaterial);
+        rightThigh.position.y = -0.6;
+        rightHip.add(rightThigh);
+        const leftKnee = new THREE.Group();
+        leftKnee.position.y = -0.6;
+        leftThigh.add(leftKnee);
+        const rightKnee = new THREE.Group();
+        rightKnee.position.y = -0.6;
+        rightThigh.add(rightKnee);
+        const leftLowerLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 1.1, 32), limbMaterial);
+        leftLowerLeg.position.y = -0.55;
+        leftKnee.add(leftLowerLeg);
+        const rightLowerLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 1.1, 32), limbMaterial);
+        rightLowerLeg.position.y = -0.55;
+        rightKnee.add(rightLowerLeg);
+
+        // --- WORLD SETUP ---
+        const roadPlanes = [];
+        const roadMarkings = [];
+        const trees = [];
+        const leftHills = [];
+        const rightHills = [];
+        const roadWidth = 10;
+        const groundSegmentLength = 200;
+        const groundSegments = 10;
+        const groundTotalLength = groundSegments * groundSegmentLength;
+        const groundCenterOffset = groundTotalLength / 2;
+
+        const roadMaterial = new THREE.MeshPhongMaterial({ color: 0x2c2c2c });
+        const grassMaterial = new THREE.MeshPhongMaterial({ color: 0x348C31 });
+        const markingMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+        for (let i = 0; i < groundSegments; i++) {
+            const currentZ = (i * groundSegmentLength) - groundCenterOffset;
+            const grassPlane = new THREE.Mesh(new THREE.PlaneGeometry(500, groundSegmentLength), grassMaterial);
+            grassPlane.rotation.x = -Math.PI / 2;
+            grassPlane.position.z = currentZ;
+            scene.add(grassPlane);
+            roadPlanes.push(grassPlane);
+
+            const roadPlane = new THREE.Mesh(new THREE.PlaneGeometry(roadWidth, groundSegmentLength), roadMaterial);
+            roadPlane.rotation.x = -Math.PI / 2;
+            roadPlane.position.y = 0.01;
+            roadPlane.position.z = currentZ;
+            scene.add(roadPlane);
+            roadPlanes.push(roadPlane);
+
+            for(let j=0; j < groundSegmentLength; j+=10) {
+                 const marking = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 4), markingMaterial);
+                 marking.position.set(0, 0.02, currentZ + j - (groundSegmentLength / 2));
+                 scene.add(marking);
+                 roadMarkings.push(marking);
+            }
+        }
+        
+        // **FIX**: Create hill ranges that are parallel to the road
+        const createHillMesh = (width, height, segments, color) => {
+            const shape = new THREE.Shape();
+            shape.moveTo(0, 0);
+            for (let i = 0; i < segments; i++) {
+                const w = width / segments;
+                shape.bezierCurveTo(i * w + w / 2, Math.random() * height, i * w + w / 2, Math.random() * height, (i + 1) * w, 0);
+            }
+            shape.lineTo(width, -50);
+            shape.lineTo(0, -50);
+            shape.closePath();
+            const geometry = new THREE.ShapeGeometry(shape);
+            const material = new THREE.MeshPhongMaterial({ color: color, side: THREE.DoubleSide });
+            return new THREE.Mesh(geometry, material);
+        };
+        
+        const hillLength = 800; // The length of one hill segment along the Z-axis
+        const numHillSegments = 4;
+        const totalHillLength = numHillSegments * hillLength;
+        const hillCenterOffset = totalHillLength / 2;
+
+        for (let i = 0; i < numHillSegments; i++) {
+             const currentZ = (i * hillLength) - hillCenterOffset;
+             // Far hills (darker)
+             const farHillLeft = createHillMesh(hillLength, 60, 10, 0x184D16);
+             farHillLeft.rotation.y = -Math.PI / 2;
+             farHillLeft.position.set(-250, 0, currentZ);
+             scene.add(farHillLeft);
+             leftHills.push(farHillLeft);
+             
+             const farHillRight = createHillMesh(hillLength, 60, 10, 0x184D16);
+             farHillRight.rotation.y = -Math.PI / 2;
+             farHillRight.position.set(250, 0, currentZ);
+             scene.add(farHillRight);
+             rightHills.push(farHillRight);
+        }
+
+        const treeTrunkMaterial = new THREE.MeshPhongMaterial({ color: 0x8B4513 });
+        const treeLeavesMaterial = new THREE.MeshPhongMaterial({ color: 0x228B22 });
+        for (let i = 0; i < 200; i++) {
+            const tree = new THREE.Group();
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 3, 8), treeTrunkMaterial);
+            trunk.position.y = 1.5;
+            const leaves = new THREE.Mesh(new THREE.ConeGeometry(2, 5, 8), treeLeavesMaterial);
+            leaves.position.y = 5;
+            tree.add(trunk, leaves);
+            tree.position.x = (roadWidth / 2 + Math.random() * 100) * (Math.random() > 0.5 ? 1 : -1);
+            tree.position.z = (Math.random() * groundTotalLength) - groundCenterOffset;
+            tree.scale.setScalar(Math.random() * 0.4 + 0.8);
+            scene.add(tree);
+            trees.push(tree);
+        }
+
+        // --- Initial Positions ---
+        const runnerHeight = 2.3;
+        runningMan.position.set(0, runnerHeight, 0);
+        camera.position.set(0, 7, -20);
+        controls.target.set(runningMan.position.x, 2, runningMan.position.z);
+
+        // --- ANIMATION LOOP ---
+        const clock = new THREE.Clock();
+        const runSpeed = 4;
+        const worldSpeed = 30;
+        
+        leftElbow.rotation.x = -Math.PI / 2.5;
+        rightElbow.rotation.x = -Math.PI / 2.5;
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = clock.getDelta();
+            const time = clock.getElapsedTime();
+            const cycle = time * runSpeed;
+
+            // Animate runner
+            const bob = Math.abs(Math.sin(cycle * 2)) * 0.15;
+            runningMan.position.y = runnerHeight + bob;
+            body.rotation.y = Math.sin(cycle) * 0.2;
+            rightShoulder.rotation.x = Math.sin(cycle) * Math.PI / 2;
+            leftShoulder.rotation.x = -Math.sin(cycle) * Math.PI / 2;
+            leftHip.rotation.x = Math.sin(cycle) * Math.PI / 2.5;
+            rightHip.rotation.x = -Math.sin(cycle) * Math.PI / 2.5;
+            leftKnee.rotation.x = Math.max(0, -leftHip.rotation.x * 1.2);
+            rightKnee.rotation.x = Math.max(0, -rightHip.rotation.x * 1.2);
+
+            // Animate endless world
+            const recycleLimit = -groundCenterOffset;
+            const foregroundSpeed = delta * worldSpeed;
+            const hillSpeed = foregroundSpeed * 0.5; // Parallax speed
+
+            roadPlanes.forEach(plane => {
+                plane.position.z -= foregroundSpeed;
+                if (plane.position.z + (groundSegmentLength / 2) < recycleLimit) {
+                    plane.position.z += groundTotalLength;
+                }
+            });
+            roadMarkings.forEach(marking => {
+                marking.position.z -= foregroundSpeed;
+                if (marking.position.z < recycleLimit) {
+                    marking.position.z += groundTotalLength;
+                }
+            });
+            trees.forEach(tree => {
+                tree.position.z -= foregroundSpeed;
+                if (tree.position.z < recycleLimit) {
+                    tree.position.z += groundTotalLength;
+                    tree.position.x = (roadWidth / 2 + Math.random() * 100) * (Math.random() > 0.5 ? 1 : -1);
+                }
+            });
+
+            // **FIX**: Animate hills along the Z-axis
+            const hillRecycleLimit = -hillCenterOffset;
+            leftHills.forEach(hill => {
+                hill.position.z -= hillSpeed;
+                if(hill.position.z + (hillLength / 2) < hillRecycleLimit) {
+                    hill.position.z += totalHillLength;
+                }
+            });
+            rightHills.forEach(hill => {
+                hill.position.z -= hillSpeed;
+                if(hill.position.z + (hillLength / 2) < hillRecycleLimit) {
+                    hill.position.z += totalHillLength;
+                }
+            });
+            
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
